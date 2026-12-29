@@ -24,6 +24,15 @@ form{display:flex;gap:.5rem;padding:.7rem}
 input{flex:1;min-width:0;background:var(--them);color:var(--ink)}
 #login{flex-direction:column}
 #err{text-align:center;margin:.3rem 1rem}
+:root{color-scheme:dark;--bg:#000;--ink:#d8ffe4;--them:#0f2417;--me:#0c5c2e;--accent:#2bff88}
+body.girly{color-scheme:light;--bg:#ffe8f6;--ink:#4f1550;--them:#fff;--me:#ffc2e2;--accent:#b81d7a;
+  background:radial-gradient(#ff9fd0 1.5px,transparent 2.5px) 0 0/26px 26px,linear-gradient(160deg,#ffe0f1,#eadcff) var(--bg)}
+body.girly h1{font-size:2.5rem;color:var(--accent);text-shadow:2px 2px 0 #fff}
+body.girly h1::after{content:" 🎀"}
+body.girly header{border-bottom:3px dotted #f27cbc}
+body.girly .msg{border:2px solid #f59ac9;box-shadow:0 3px 0 #f59ac9}
+body.girly .mine::before{content:"✨ "}
+body.girly button{background:linear-gradient(90deg,#b81d7a,#7b3fc4);color:#fff;border:0}
 </style>
 </head>
 <body>
@@ -40,13 +49,10 @@ const F = await import(V + "firestore.js");
 
 // PASTE YOUR CONFIG HERE (Firebase console > Project settings > Your apps)
 const firebaseConfig = {
-  apiKey: "AIzaSyDO0XVbOgmw9FpGYLBt8VxW81GWanpTjEo",
-  authDomain: "just-msg-8503c.firebaseapp.com",
-  projectId: "just-msg-8503c",
-  storageBucket: "just-msg-8503c.firebasestorage.app",
-  messagingSenderId: "820090185070",
-  appId: "1:820090185070:web:db1544e3150264ef8f0d7f",
-  measurementId: "G-E54LRTZS0K"
+  apiKey: "PASTE",
+  authDomain: "PASTE",
+  projectId: "PASTE",
+  appId: "PASTE"
 };
 
 const app = initializeApp(firebaseConfig);
@@ -70,6 +76,9 @@ $("login").onsubmit = e => {
 $("out").onclick = () => A.signOut(auth);
 
 A.onAuthStateChanged(auth, user => {
+  const girly = user?.email === "onara@justmsg.app";
+  document.body.classList.toggle("girly", girly);
+  $("text").placeholder = girly ? "spill the tea 💅" : "say something";
   stop?.();
   $("err").textContent = "";
   $("log").replaceChildren();
