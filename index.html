@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>just msg</title>
+<link href="https://fonts.googleapis.com/css2?family=Gaegu:wght@700&family=Nunito:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:#e9f0ff;--ink:#1d2455;--them:#fff;--me:#ffe45c;--accent:#4453d6}
+@media(prefers-color-scheme:dark){:root{--bg:#171b36;--ink:#eef0ff;--them:#2a3060;--me:#6a4fc4;--accent:#9aa6ff}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;height:100dvh;display:flex;flex-direction:column;max-width:36rem;margin-inline:auto;background:var(--bg);color:var(--ink);font:1rem/1.45 Nunito,system-ui,sans-serif}
+header{display:flex;justify-content:space-between;align-items:center;padding:.6rem 1rem}
+h1{font:700 2rem Gaegu,cursive;margin:0}
+button,input{font:inherit;border-radius:1.5rem;border:2px solid var(--accent);padding:.55rem 1rem}
+button{background:var(--accent);color:var(--bg);font-weight:700;cursor:pointer}
+#gate{margin:auto;text-align:center;padding:1rem}
+#log{flex:1;overflow-y:auto;padding:1rem;display:flex;flex-direction:column;gap:.35rem}
+.msg{align-self:flex-start;max-width:80%;background:var(--them);padding:.5rem .8rem;border-radius:1.1rem 1.1rem 1.1rem .2rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.mine{align-self:flex-end;background:var(--me);border-radius:1.1rem 1.1rem .2rem 1.1rem}
+small{display:block;font-size:.7rem;opacity:.7}
+form{display:flex;gap:.5rem;padding:.7rem}
+input{flex:1;min-width:0;background:var(--them);color:var(--ink)}
+#err{text-align:center;margin:.3rem 1rem}
+</style>
+</head>
+<body>
+<header><h1>just msg</h1><button id="out" hidden>Sign out</button></header>
+<div id="gate"><p>A tiny chat for two. No feed, no reels.</p><button id="in">Sign in with Google</button></div>
+<div id="log" hidden></div>
+<p id="err" role="alert"></p>
+<form id="form" hidden><input id="text" placeholder="say something" maxlength="1000" autocomplete="off" aria-label="Message"><button>Send</button></form>
+<script type="module">
+const V = "https://www.gstatic.com/firebasejs/13.5.0/firebase-";
+const { initializeApp } = await import(V + "app.js");
+const A = await import(V + "auth.js");
+const F = await import(V + "firestore.js");
+
+// PASTE YOUR CONFIG HERE (Firebase console > Project settings > Your apps)
+const firebaseConfig = {
+  apiKey: "PASTE",
+  authDomain: "PASTE",
+  projectId: "PASTE",
+  appId: "PASTE"
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = A.getAuth(app), db = F.getFirestore(app);
+const $ = id => document.getElementById(id);
+const messages = F.collection(db, "messages");
+const fail = e => $("err").textContent =
+  e.code === "permission-denied" ? "This account isn’t on the list. Sign out and try another."
+  : "Something went wrong: " + (e.code || e.message);
+let stop;
+
+$("in").onclick = () => A.signInWithPopup(auth, new A.GoogleAuthProvider()).catch(fail);
+$("out").onclick = () => A.signOut(auth);
+
+A.onAuthStateChanged(auth, user => {
+  stop?.();
+  $("err").textContent = "";
+  $("log").replaceChildren();
+  $("gate").hidden = !!user;
+  for (const id of ["log", "form", "out"]) $(id).hidden = !user;
+  if (!user) return;
+  const q = F.query(messages, F.orderBy("createdAt"), F.limitToLast(50));
+  stop = F.onSnapshot(q, snap => {
+    $("log").replaceChildren(...snap.docs.map(d => {
+      const m = d.data({ serverTimestamps: "estimate" });
+      const el = document.createElement("div");
+      const info = document.createElement("small");
+      el.className = m.uid === user.uid ? "msg mine" : "msg";
+      el.textContent = m.text;
+      info.textContent = m.name + ", " + m.createdAt.toDate()
+        .toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+      el.append(info);
+      return el;
+    }));
+    $("log").scrollTop = $("log").scrollHeight;
+  }, fail);
+});
+
+$("form").onsubmit = e => {
+  e.preventDefault();
+  const text = $("text").value.trim();
+  if (!text) return;
+  $("text").value = "";
+  const u = auth.currentUser;
+  F.addDoc(messages, { text, uid: u.uid, name: (u.displayName || "bestie").split(" ")[0], createdAt: F.serverTimestamp() }).catch(fail);
+};
+</script>
+</body>
+</html>
