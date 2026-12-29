@@ -48,6 +48,11 @@ body.girly nav button{background:transparent;color:var(--ink)}
 #load i{display:block;width:3.5rem;height:3.5rem;margin:auto;border-radius:50%;border:6px solid var(--them);border-top-color:var(--accent);animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media(prefers-reduced-motion:reduce){.msg{animation:none}}
+#emojis{display:grid;grid-template-columns:repeat(8,1fr);margin:0 .6rem;padding:.4rem;border-radius:1rem;background:var(--them)}
+#emojis button,body.girly #emojis button{background:none;padding:.2rem;font-size:1.5rem}
+#form{gap:.3rem}
+#form button{padding:.5rem .7rem}
+.msg img{display:block;max-width:100%;max-height:18rem;border-radius:.7rem}
 </style>
 </head>
 <body>
@@ -57,7 +62,8 @@ body.girly nav button{background:transparent;color:var(--ink)}
 <div id="gate" hidden><p>A tiny chat for two. No feed, no reels.</p><form id="login"><input id="user" placeholder="username" aria-label="Username" autocomplete="username" autocapitalize="none" required><input id="pass" type="password" placeholder="password" aria-label="Password" autocomplete="current-password" required><button>Sign in</button></form></div>
 <div id="log" hidden></div>
 <p id="err" role="alert"></p>
-<form id="form" hidden><input id="text" placeholder="say something" maxlength="1000" autocomplete="off" aria-label="Message"><button>Send</button></form>
+<div id="emojis" hidden></div>
+<form id="form" hidden><button type="button" id="emo" aria-label="Emojis">😊</button><button type="button" id="pic" aria-label="Send a photo">📷</button><input id="file" type="file" accept="image/*" hidden><input id="text" placeholder="say something" maxlength="1000" autocomplete="off" aria-label="Message"><button>Send</button></form>
 <script type="module">
 const V = "https://www.gstatic.com/firebasejs/13.5.0/firebase-";
 const { initializeApp } = await import(V + "app.js");
@@ -98,7 +104,7 @@ A.onAuthStateChanged(auth, user => {
   $("err").textContent = "";
   $("log").replaceChildren();
   $("gate").hidden = !!user;
-  for (const id of ["log", "form", "out", "tabs"]) $(id).hidden = true;
+  for (const id of ["log", "form", "out", "tabs", "emojis"]) $(id).hidden = true;
   $("out").hidden = !user;
   $("load").hidden = !user;
   if (!user) return;
@@ -116,6 +122,13 @@ A.onAuthStateChanged(auth, user => {
       const info = document.createElement("small");
       el.className = m.uid === user.uid ? "msg mine" : "msg";
       el.textContent = m.text;
+      if (m.image) {
+        const img = new Image();
+        img.alt = "photo";
+        img.onload = () => $("log").scrollTop = $("log").scrollHeight;
+        img.src = m.image;
+        el.append(img);
+      }
       info.textContent = m.name + ", " + m.createdAt.toDate()
         .toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
       el.append(info);
@@ -125,13 +138,45 @@ A.onAuthStateChanged(auth, user => {
   }, e => { $("load").hidden = true; fail(e); });
 });
 
+const post = data => {
+  const u = auth.currentUser;
+  return F.addDoc(messages, { ...data, uid: u.uid, name: u.email.split("@")[0], createdAt: F.serverTimestamp() }).catch(fail);
+};
+
+for (const e of "😀 😂 🥹 😍 🥰 😘 😎 🤭 😭 😤 😡 🥺 😴 🤔 🙄 😳 🫶 👍 👀 🙏 💅 ✨ 🎀 🌸 ❤️ 🩷 💔 🔥 🎉 🍕 🧋 💀".split(" ")) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = e;
+  b.onclick = () => $("text").value += e;
+  $("emojis").append(b);
+}
+$("emo").onclick = () => $("emojis").hidden = !$("emojis").hidden;
+$("pic").onclick = () => $("file").click();
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file) return;
+  $("err").textContent = "";
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 900 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement("canvas");
+    c.width = bmp.width * scale;
+    c.height = bmp.height * scale;
+    c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+    const image = c.toDataURL("image/jpeg", 0.6);
+    if (image.length > 500000) throw new Error("photo too big");
+    await post({ text: "", image });
+  } catch (e) { fail(e); }
+};
+
 $("form").onsubmit = e => {
   e.preventDefault();
   const text = $("text").value.trim();
   if (!text) return;
   $("text").value = "";
-  const u = auth.currentUser;
-  F.addDoc(messages, { text, uid: u.uid, name: u.email.split("@")[0], createdAt: F.serverTimestamp() }).catch(fail);
+  $("emojis").hidden = true;
+  post({ text });
 };
 </script>
 </body>
