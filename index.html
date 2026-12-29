@@ -79,6 +79,13 @@ const messages = F.collection(db, "messages");
 const fail = e => $("err").textContent =
   e.code === "permission-denied" ? "This account isn’t on the list. Sign out and try another."
   : "Something went wrong: " + (e.code || e.message);
+const DAY = 86400000;
+const old = t => Date.now() - t.toMillis() > DAY;
+const remove = d => F.deleteDoc(d.ref).catch(() => {});
+setInterval(() => {
+  for (const el of document.querySelectorAll("[data-until]"))
+    if (Date.now() > el.dataset.until) el.remove();
+}, 60000);
 let stop, shown = false;
 for (const b of $("tabs").children) b.onclick = () => {
   $("log").dataset.tab = b.dataset.tab;
@@ -110,13 +117,20 @@ A.onAuthStateChanged(auth, user => {
   if (!user) return;
   const q = F.query(messages, F.orderBy("createdAt"), F.limitToLast(50));
   shown = false;
+  F.getDocs(F.query(messages, F.where("photoAt", "<", F.Timestamp.fromMillis(Date.now() - DAY))))
+    .then(s => s.docs.forEach(remove)).catch(() => {});
   stop = F.onSnapshot(q, snap => {
     if (!shown) {
       shown = true;
       $("load").hidden = true;
       for (const id of ["log", "form", "tabs"]) $(id).hidden = false;
     }
-    $("log").replaceChildren(...snap.docs.map(d => {
+    $("log").replaceChildren(...snap.docs.filter(d => {
+      const m = d.data({ serverTimestamps: "estimate" });
+      if (!m.image || !old(m.createdAt)) return true;
+      remove(d);
+      return false;
+    }).map(d => {
       const m = d.data({ serverTimestamps: "estimate" });
       const el = document.createElement("div");
       const info = document.createElement("small");
@@ -128,6 +142,7 @@ A.onAuthStateChanged(auth, user => {
         img.onload = () => $("log").scrollTop = $("log").scrollHeight;
         img.src = m.image;
         el.append(img);
+        el.dataset.until = m.createdAt.toMillis() + DAY;
       }
       info.textContent = m.name + ", " + m.createdAt.toDate()
         .toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -166,7 +181,7 @@ $("file").onchange = async () => {
     c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
     const image = c.toDataURL("image/jpeg", 0.6);
     if (image.length > 500000) throw new Error("photo too big");
-    await post({ text: "", image });
+    await post({ text: "", image, photoAt: F.serverTimestamp() });
   } catch (e) { fail(e); }
 };
 
