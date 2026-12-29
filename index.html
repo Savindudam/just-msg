@@ -33,11 +33,28 @@ body.girly header{border-bottom:3px dotted #f27cbc}
 body.girly .msg{border:2px solid #f59ac9;box-shadow:0 3px 0 #f59ac9}
 body.girly .mine::before{content:"✨ "}
 body.girly button{background:linear-gradient(90deg,#b81d7a,#7b3fc4);color:#fff;border:0}
+header{margin:.6rem;border-radius:1.5rem;background:var(--them);box-shadow:0 6px 20px #0004}
+body.girly header{border:2px solid #f59ac9}
+#gate{width:min(22rem,90%);background:var(--them);padding:2rem 1.5rem;border-radius:2rem;border:2px solid var(--accent);box-shadow:0 0 40px #2bff8840}
+body:not(.girly){background:radial-gradient(circle at 20% 0,#0c4a27,transparent 55%),radial-gradient(circle at 100% 100%,#073b2a,transparent 50%),#000}
+nav{display:flex;gap:.4rem;margin:0 .6rem;padding:.3rem;border-radius:2rem;background:var(--them)}
+nav button{flex:1;background:transparent;color:var(--ink);border:0;padding:.4rem}
+nav button[aria-pressed=true],body.girly nav button[aria-pressed=true]{background:var(--accent);color:var(--bg)}
+body.girly nav button{background:transparent;color:var(--ink)}
+.msg{box-shadow:0 3px 10px #0003;animation:pop .2s ease-out}
+@keyframes pop{from{transform:scale(.95)}}
+#log[data-tab=mine] .msg:not(.mine),#log[data-tab=theirs] .mine{display:none}
+#load{margin:auto;text-align:center}
+#load i{display:block;width:3.5rem;height:3.5rem;margin:auto;border-radius:50%;border:6px solid var(--them);border-top-color:var(--accent);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.msg{animation:none}}
 </style>
 </head>
 <body>
 <header><h1>just msg</h1><button id="out" hidden>Sign out</button></header>
-<div id="gate"><p>A tiny chat for two. No feed, no reels.</p><form id="login"><input id="user" placeholder="username" aria-label="Username" autocomplete="username" autocapitalize="none" required><input id="pass" type="password" placeholder="password" aria-label="Password" autocomplete="current-password" required><button>Sign in</button></form></div>
+<div id="load" role="status"><i></i><p>Initializing...</p></div>
+<nav id="tabs" hidden><button data-tab="all" aria-pressed="true">All</button><button data-tab="mine" aria-pressed="false">Mine</button><button data-tab="theirs" aria-pressed="false">Theirs</button></nav>
+<div id="gate" hidden><p>A tiny chat for two. No feed, no reels.</p><form id="login"><input id="user" placeholder="username" aria-label="Username" autocomplete="username" autocapitalize="none" required><input id="pass" type="password" placeholder="password" aria-label="Password" autocomplete="current-password" required><button>Sign in</button></form></div>
 <div id="log" hidden></div>
 <p id="err" role="alert"></p>
 <form id="form" hidden><input id="text" placeholder="say something" maxlength="1000" autocomplete="off" aria-label="Message"><button>Send</button></form>
@@ -47,17 +64,7 @@ const { initializeApp } = await import(V + "app.js");
 const A = await import(V + "auth.js");
 const F = await import(V + "firestore.js");
 
-// PASTE YOUR CONFIG HERE (Firebase console > Project settings > Your apps)
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyDO0XVbOgmw9FpGYLBt8VxW81GWanpTjEo",
-  authDomain: "just-msg-8503c.firebaseapp.com",
-  projectId: "just-msg-8503c",
-  storageBucket: "just-msg-8503c.firebasestorage.app",
-  messagingSenderId: "820090185070",
-  appId: "1:820090185070:web:db1544e3150264ef8f0d7f",
-  measurementId: "G-E54LRTZS0K"
-};
+const { firebaseConfig } = await import("./config.js");
 
 const app = initializeApp(firebaseConfig);
 const auth = A.getAuth(app), db = F.getFirestore(app);
@@ -66,7 +73,11 @@ const messages = F.collection(db, "messages");
 const fail = e => $("err").textContent =
   e.code === "permission-denied" ? "This account isn’t on the list. Sign out and try another."
   : "Something went wrong: " + (e.code || e.message);
-let stop;
+let stop, shown = false;
+for (const b of $("tabs").children) b.onclick = () => {
+  $("log").dataset.tab = b.dataset.tab;
+  for (const x of $("tabs").children) x.setAttribute("aria-pressed", x === b);
+};
 
 $("login").onsubmit = e => {
   e.preventDefault();
@@ -80,17 +91,25 @@ $("login").onsubmit = e => {
 $("out").onclick = () => A.signOut(auth);
 
 A.onAuthStateChanged(auth, user => {
-  const girly = user?.email === "onara@justmsg.app";
+  const girly = user?.email === "sithmi@justmsg.app";
   document.body.classList.toggle("girly", girly);
   $("text").placeholder = girly ? "spill the tea 💅" : "say something";
   stop?.();
   $("err").textContent = "";
   $("log").replaceChildren();
   $("gate").hidden = !!user;
-  for (const id of ["log", "form", "out"]) $(id).hidden = !user;
+  for (const id of ["log", "form", "out", "tabs"]) $(id).hidden = true;
+  $("out").hidden = !user;
+  $("load").hidden = !user;
   if (!user) return;
   const q = F.query(messages, F.orderBy("createdAt"), F.limitToLast(50));
+  shown = false;
   stop = F.onSnapshot(q, snap => {
+    if (!shown) {
+      shown = true;
+      $("load").hidden = true;
+      for (const id of ["log", "form", "tabs"]) $(id).hidden = false;
+    }
     $("log").replaceChildren(...snap.docs.map(d => {
       const m = d.data({ serverTimestamps: "estimate" });
       const el = document.createElement("div");
@@ -103,7 +122,7 @@ A.onAuthStateChanged(auth, user => {
       return el;
     }));
     $("log").scrollTop = $("log").scrollHeight;
-  }, fail);
+  }, e => { $("load").hidden = true; fail(e); });
 });
 
 $("form").onsubmit = e => {
